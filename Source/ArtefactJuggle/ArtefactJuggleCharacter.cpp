@@ -228,17 +228,8 @@ void AArtefactJuggleCharacter::PickUpArtefact_Implementation(AArtefactBase* Arte
 	{
 		// 1. Assign artefact references
 		Manipulator->EquippedArtefact = ArtefactToPickUp;
-		Manipulator->bIsGonnaPutDownArtefact = false;
+		// Manipulator->bIsGonnaPutDownArtefact = false;
 		CurrentArtefact = ArtefactToPickUp;
-
-		//// 2. Attach artefact to character mesh
-		//FAttachmentTransformRules AttachRules(
-		//	EAttachmentRule::SnapToTarget,
-		//	EAttachmentRule::SnapToTarget,
-		//	EAttachmentRule::KeepWorld,
-		//	false
-		//);
-		//ArtefactToPickUp->AttachToComponent(GetMesh(), AttachRules);
 
 		// 3. Update holding states and network ownership
 		bIsHoldingArtefact = true;

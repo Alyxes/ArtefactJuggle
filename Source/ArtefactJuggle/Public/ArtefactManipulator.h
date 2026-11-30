@@ -19,6 +19,11 @@ public:
 protected:
 	virtual void BeginPlay() override;
 
+	UFUNCTION()
+	void OnRep_EquippedArtefact();
+
+	void SnapVisualOffsetToSlot(EArtifactPosition TargetSlot);
+
 public:
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 	void SetIsControllingArtefact(bool bNewState);
@@ -34,7 +39,7 @@ public:
 	UFUNCTION(Server, Reliable)
 	void Server_DropArtefact(class AArtefactBase* ArtefactToDrop, FVector FinalLocation, FRotator FinalRotation);
 
-	UPROPERTY(Replicated, BlueprintReadWrite, Category = "Artefact")
+	UPROPERTY(ReplicatedUsing = OnRep_EquippedArtefact, BlueprintReadWrite, Category = "Artefact")
 	class AArtefactBase* EquippedArtefact;
 
 	// UPROPERTY(Replicated, BlueprintReadWrite, Category = "Artefact")

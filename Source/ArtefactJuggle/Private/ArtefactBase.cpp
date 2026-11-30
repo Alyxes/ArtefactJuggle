@@ -1,4 +1,5 @@
 #include "ArtefactBase.h"
+#include "ArtefactManipulator.h"
 #include "Net/UnrealNetwork.h"
 
 AArtefactBase::AArtefactBase()
@@ -99,6 +100,18 @@ void AArtefactBase::Multicast_OnDropped_Implementation(FVector DropLocation, FRo
 	// so Unreal's network smoothing doesn't make the stone glide unevenly from the previous player's hand.
 	if (!HasAuthority())
 	{
+		if (AActor* CurrentOwner = GetOwner())
+		{
+			if (UArtefactManipulator* Manipulator = CurrentOwner->FindComponentByClass<UArtefactManipulator>())
+			{
+				if (Manipulator->EquippedArtefact == this)
+				{
+					Manipulator->EquippedArtefact = nullptr;
+					Manipulator->bIsControllingArtefact = false;
+				}
+			}
+		}
+
 		SetActorLocationAndRotation(DropLocation, DropRotation, false, nullptr, ETeleportType::TeleportPhysics);
 	}
 }

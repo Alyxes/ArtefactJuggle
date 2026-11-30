@@ -255,6 +255,32 @@ void UArtefactManipulator::HandleDirectionInput(FVector2D InputVector, FVector C
 	}
 }
 
+void UArtefactManipulator::SnapVisualOffsetToSlot(EArtifactPosition TargetSlot)
+{
+	if (ACharacter* OwnerCharacter = Cast<ACharacter>(GetOwner()))
+	{
+		if (OwnerCharacter->GetMesh())
+		{
+			FTransform MeshWorldTransform = OwnerCharacter->GetMesh()->GetComponentTransform();
+			FTransform SlotWorldTransform = GetTargetSlotTransform(TargetSlot);
+			FTransform SlotLocalTransform = SlotWorldTransform.GetRelativeTransform(MeshWorldTransform);
+
+			CurrentLocalOffset = SlotLocalTransform.GetLocation();
+			CurrentLocalRotation = SlotLocalTransform.GetRotation().Rotator();
+		}
+	}
+}
+
+void UArtefactManipulator::OnRep_EquippedArtefact()
+{
+	// Whenever a client receives a newly equipped artefact over the network,
+	// snap the local offset immediately to SlotForward so spectators never see a 1-frame snap from an old position.
+	if (EquippedArtefact != nullptr)
+	{
+		SnapVisualOffsetToSlot(CurrentPosition);
+	}
+}
+
 void UArtefactManipulator::Server_ChangePosition_Implementation(EArtifactPosition NewPosition)
 {
 	CurrentPosition = NewPosition;
@@ -280,17 +306,18 @@ void UArtefactManipulator::Server_DropArtefact_Implementation(AArtefactBase* Art
 	CharOwner->CurrentArtefact = nullptr;
 	CharOwner->bIsHoldingArtefact = false;
 
-	// 2. Activate ground state (collisions + server physics)
+	// 2. Teleport the artefact to the drop location WHILE collisions are still ignored (prevents pushing the player up)
+	ArtefactToDrop->SetActorLocationAndRotation(FinalLocation, FinalRotation, false, nullptr, ETeleportType::TeleportPhysics);
+
+	// 3. Activate ground state (collisions + server physics) AFTER it is safely in place
 	ArtefactToDrop->SetArtefactPosition(EArtifactPosition::None);
 
-	// 3. Teleport physics body cleanly to the exact drop location and upright rotation
 	if (UPrimitiveComponent* ArtefactRoot = Cast<UPrimitiveComponent>(ArtefactToDrop->GetRootComponent()))
 	{
-		ArtefactToDrop->SetActorLocationAndRotation(FinalLocation, FinalRotation, false, nullptr, ETeleportType::TeleportPhysics);
 		ArtefactRoot->WakeAllRigidBodies();
 	}
 
-	// 4. Tell all clients to snap immediately to this exact location (prevents uneven interpolation on spectators).
+	// 4. Tell all clients to snap immediately and clear their manipulator reference
 	ArtefactToDrop->Multicast_OnDropped(FinalLocation, FinalRotation);
 
 	ResetCurrentPosition();
@@ -347,19 +374,8 @@ void UArtefactManipulator::ResetCurrentPosition()
 	bIsGonnaPutDownArtefact = false;
 	bHasNeutralizedInput = true;
 
-	// Snap local offset directly to SlotForward so it doesn't fly across the room on initial pickup
-	if (ACharacter* OwnerCharacter = Cast<ACharacter>(GetOwner()))
-	{
-		if (OwnerCharacter->GetMesh())
-		{
-			FTransform MeshWorldTransform = OwnerCharacter->GetMesh()->GetComponentTransform();
-			FTransform ForwardWorldTransform = GetTargetSlotTransform(EArtifactPosition::Forward);
-			FTransform ForwardLocalTransform = ForwardWorldTransform.GetRelativeTransform(MeshWorldTransform);
-
-			CurrentLocalOffset = ForwardLocalTransform.GetLocation();
-			CurrentLocalRotation = ForwardLocalTransform.GetRotation().Rotator();
-		}
-	}
+	// Snap local offset directly to SlotForward so it doesn't fly across the room on initial pickup.
+	SnapVisualOffsetToSlot(EArtifactPosition::Forward);
 
 	if (EquippedArtefact != nullptr)
 	{
