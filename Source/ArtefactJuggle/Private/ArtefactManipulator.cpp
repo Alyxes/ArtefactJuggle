@@ -305,6 +305,7 @@ void UArtefactManipulator::Server_DropArtefact_Implementation(AArtefactBase* Art
 	CharOwner->StopArtefactJuggle();
 	CharOwner->CurrentArtefact = nullptr;
 	CharOwner->bIsHoldingArtefact = false;
+	CharOwner->UpdateMovementStats();
 
 	// 2. Teleport the artefact to the drop location WHILE collisions are still ignored (prevents pushing the player up)
 	ArtefactToDrop->SetActorLocationAndRotation(FinalLocation, FinalRotation, false, nullptr, ETeleportType::TeleportPhysics);

@@ -9,6 +9,8 @@ AArtefactBase::AArtefactBase()
 	// Enable network replication and movement replication by default (since it starts on the ground)
 	bReplicates = true;
 	SetReplicateMovement(true);
+	SetNetUpdateFrequency(30.0f);
+	SetMinNetUpdateFrequency(15.0f);
 
 	ArtefactMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("ArtefactMesh"));
 	RootComponent = ArtefactMesh;
@@ -27,6 +29,17 @@ void AArtefactBase::BeginPlay()
 void AArtefactBase::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
+
+	if (CurrentPosition == EArtifactPosition::None && ArtefactMesh && ArtefactMesh->IsSimulatingPhysics() && ArtefactMesh->IsGravityEnabled())
+	{
+		if (!FMath::IsNearlyEqual(GravityMultiplier, 1.0f))
+		{
+			const float WorldGravityZ = GetWorld()->GetGravityZ();
+			const float ExtraGravityZ = WorldGravityZ * (GravityMultiplier - 1.0f);
+
+			ArtefactMesh->AddForce(FVector(0.0f, 0.0f, ExtraGravityZ), NAME_None, true);
+		}
+	}
 }
 
 void AArtefactBase::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const

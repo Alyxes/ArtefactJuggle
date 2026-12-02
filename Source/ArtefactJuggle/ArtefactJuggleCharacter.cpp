@@ -98,6 +98,7 @@ void AArtefactJuggleCharacter::PostInitializeComponents()
 	if (UCharacterMovementComponent* MoveComp = GetCharacterMovement())
 	{
 		DefaultRotationRate = MoveComp->RotationRate;
+		DefaultWalkSpeed = MoveComp->MaxWalkSpeed;
 	}
 }
 void AArtefactJuggleCharacter::BeginPlay()
@@ -192,23 +193,41 @@ void AArtefactJuggleCharacter::DoJumpEnd()
 	StopJumping();
 }
 
+void AArtefactJuggleCharacter::OnRep_CurrentArtefact()
+{
+	// Automatically runs on clients when CurrentArtefact replicates from the server
+	UpdateMovementStats();
+}
+
+void AArtefactJuggleCharacter::UpdateMovementStats()
+{
+	UCharacterMovementComponent* MoveComp = GetCharacterMovement();
+	if (!MoveComp) return;
+
+	// 1. Calculate target walk speed
+	// Defaults to 1.0 if no artefact is held, otherwise uses the multiplier from the currently held artefact
+	float SpeedMultiplier = (CurrentArtefact != nullptr) ? CurrentArtefact->MovementSpeedMultiplier : 1.0f;
+	MoveComp->MaxWalkSpeed = DefaultWalkSpeed * SpeedMultiplier;
+
+	// 2. Calculate target rotation rate (keep zero rotation in mid-air)
+	if (MoveComp->MovementMode == MOVE_Falling)
+	{
+		MoveComp->RotationRate = FRotator::ZeroRotator;
+	}
+	else
+	{
+		// Defaults to 1.0 if no artefact is held, otherwise uses the multiplier from the currently held artefact
+		float RotMultiplier = (CurrentArtefact != nullptr) ? CurrentArtefact->RotationRateMultiplier : 1.0f;
+		MoveComp->RotationRate = DefaultRotationRate * RotMultiplier;
+	}
+}
+
 void AArtefactJuggleCharacter::OnMovementModeChanged(EMovementMode PrevMovementMode, uint8 PreviousCustomMode)
 {
 	Super::OnMovementModeChanged(PrevMovementMode, PreviousCustomMode);
 
-	if (UCharacterMovementComponent* MoveComp = GetCharacterMovement())
-	{
-		if (MoveComp->MovementMode == MOVE_Falling)
-		{
-			// Character jumped or walked off a ledge: restrict turning speed in mid-air
-			MoveComp->RotationRate = FRotator(0.0f, 0.0f, 0.0f);
-		}
-		else if (MoveComp->MovementMode == MOVE_Walking)
-		{
-			// Character landed back on the ground: restore normal turning speed
-			MoveComp->RotationRate = DefaultRotationRate;
-		}
-	}
+	// Re-apply movement stats so landing restores the artefact-adjusted rotation rate rather than hardcoding defaults
+	UpdateMovementStats();
 }
 
 void AArtefactJuggleCharacter::PickUpArtefact_Implementation(AArtefactBase* ArtefactToPickUp)
@@ -228,8 +247,8 @@ void AArtefactJuggleCharacter::PickUpArtefact_Implementation(AArtefactBase* Arte
 	{
 		// 1. Assign artefact references
 		Manipulator->EquippedArtefact = ArtefactToPickUp;
-		// Manipulator->bIsGonnaPutDownArtefact = false;
 		CurrentArtefact = ArtefactToPickUp;
+		UpdateMovementStats();
 
 		// 3. Update holding states and network ownership
 		bIsHoldingArtefact = true;
@@ -248,7 +267,14 @@ void AArtefactJuggleCharacter::PickUpArtefact_Implementation(AArtefactBase* Arte
 void AArtefactJuggleCharacter::DropArtefact()
 {
 	// 1. SAFETY CHECK: Abort if we are not holding an artefact or the reference is invalid
-	if (!bIsHoldingArtefact || CurrentArtefact == nullptr) return;
+	if (!bIsHoldingArtefact || CurrentArtefact == nullptr)
+	{
+		if (GEngine)
+		{
+			GEngine->AddOnScreenDebugMessage(-1, 5.f, FColor::Red, TEXT("C++: No Artefact carried! Cannot drop!"));
+		}
+		return;
+	}
 
 	UArtefactManipulator* Manipulator = FindComponentByClass<UArtefactManipulator>();
 	if (Manipulator)

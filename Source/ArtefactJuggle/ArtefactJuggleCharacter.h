@@ -82,6 +82,9 @@ protected:
 
 	void FinishedJuggleMove();
 
+	UFUNCTION()
+	void OnRep_CurrentArtefact();
+
 public:
 
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
@@ -114,9 +117,13 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Artefact Juggle")
 	void StopArtefactJuggle();
 
+	// Recalculates MaxWalkSpeed and RotationRate based on movement mode and currently held artefact
+	UFUNCTION(BlueprintCallable, Category = "Artefact Juggle")
+	void UpdateMovementStats();
+
 public:
 	// Keeps track of the artefact the player is currently holding.
-	UPROPERTY(Replicated, BlueprintReadWrite, Category = "Artefact Juggle")
+	UPROPERTY(ReplicatedUsing = OnRep_CurrentArtefact, BlueprintReadWrite, Category = "Artefact Juggle")
 	AArtefactBase* CurrentArtefact;
 
 	// Keeps track of if the player is holding an artefact.
@@ -134,5 +141,5 @@ public:
 private:
 
 	FRotator DefaultRotationRate;
-
+	float DefaultWalkSpeed;
 };
