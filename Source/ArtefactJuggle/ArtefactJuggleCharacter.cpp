@@ -98,7 +98,10 @@ void AArtefactJuggleCharacter::PostInitializeComponents()
 	if (UCharacterMovementComponent* MoveComp = GetCharacterMovement())
 	{
 		DefaultRotationRate = MoveComp->RotationRate;
+		DefaultJumpRotationRate = FRotator::ZeroRotator;
+		DefaultGravityMultiplier = MoveComp->GravityScale;
 		DefaultWalkSpeed = MoveComp->MaxWalkSpeed;
+		DefaultAirControl = MoveComp->AirControl;
 	}
 }
 void AArtefactJuggleCharacter::BeginPlay()
@@ -205,14 +208,25 @@ void AArtefactJuggleCharacter::UpdateMovementStats()
 	if (!MoveComp) return;
 
 	// 1. Calculate target walk speed
-	// Defaults to 1.0 if no artefact is held, otherwise uses the multiplier from the currently held artefact
-	float SpeedMultiplier = (CurrentArtefact != nullptr) ? CurrentArtefact->MovementSpeedMultiplier : 1.0f;
-	MoveComp->MaxWalkSpeed = DefaultWalkSpeed * SpeedMultiplier;
+	// Defaults to DefaultNumbers if no artefact is held, otherwise uses the multiplier from the currently held artefact.
+	MoveComp->MaxWalkSpeed = (CurrentArtefact != nullptr) ? DefaultWalkSpeed * CurrentArtefact->MovementSpeedMultiplier : DefaultWalkSpeed;
+	MoveComp->GravityScale = (CurrentArtefact != nullptr) ? CurrentArtefact->PlayerGravityMultiplier : DefaultGravityMultiplier;
+	MoveComp->AirControl = (CurrentArtefact != nullptr) ? CurrentArtefact->AirControlMultiplier : DefaultAirControl;
 
-	// 2. Calculate target rotation rate (keep zero rotation in mid-air)
+	// 2. Calculate target rotation rate (both on ground and in mid-air)
 	if (MoveComp->MovementMode == MOVE_Falling)
 	{
-		MoveComp->RotationRate = FRotator::ZeroRotator;
+		float JumpRotMultiplier = (CurrentArtefact != nullptr) ? CurrentArtefact->JumpRotationRateMultiplier : 0.0f;
+		if (JumpRotMultiplier <= 0.0f)
+		{
+			// If the artefact has a zero multiplier, we want to prevent any rotation while in mid-air.
+			MoveComp->RotationRate = DefaultJumpRotationRate;
+		}
+		else
+		{
+			// Otherwise, apply the artefact's multiplier to the default jump rotation rate.
+			MoveComp->RotationRate = FRotator(JumpRotMultiplier);
+		}
 	}
 	else
 	{

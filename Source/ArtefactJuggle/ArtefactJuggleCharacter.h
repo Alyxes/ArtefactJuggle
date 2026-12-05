@@ -141,5 +141,8 @@ public:
 private:
 
 	FRotator DefaultRotationRate;
+	FRotator DefaultJumpRotationRate;
+	float DefaultGravityMultiplier;
 	float DefaultWalkSpeed;
+	float DefaultAirControl;
 };
