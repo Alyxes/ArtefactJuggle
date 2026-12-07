@@ -13,7 +13,7 @@ UArtefactManipulator::UArtefactManipulator()
 
 	SetIsReplicatedByDefault(true);
 
-	CurrentPosition = EArtifactPosition::Forward;
+	CurrentPosition = EArtefactPosition::Forward;
 	InterpSpeed = 10.0f;
 	bIsControllingArtefact = false;
 	bIsGonnaPutDownArtefact = false;
@@ -24,9 +24,62 @@ UArtefactManipulator::UArtefactManipulator()
 	CurrentLocalRotation = FRotator::ZeroRotator;
 }
 
+void UArtefactManipulator::CacheSlotComponents()
+{
+	SlotComponents.Empty();
+
+	ACharacter* OwnerCharacter = Cast<ACharacter>(GetOwner());
+	if (!OwnerCharacter || !OwnerCharacter->GetMesh()) return;
+
+	TArray<USceneComponent*> FoundChildren;
+	OwnerCharacter->GetMesh()->GetChildrenComponents(true, FoundChildren);
+
+	for (USceneComponent* Comp : FoundChildren)
+	{
+		if (!Comp) continue;
+
+		FString CompName = Comp->GetName();
+		if (CompName.StartsWith("SlotForward"))
+		{
+			SlotComponents.Add(EArtefactPosition::Forward, Comp);
+		}
+		else if (CompName.StartsWith("SlotLeft"))
+		{
+			SlotComponents.Add(EArtefactPosition::Left, Comp);
+		}
+		else if (CompName.StartsWith("SlotRight"))
+		{
+			SlotComponents.Add(EArtefactPosition::Right, Comp);
+		}
+		else if (CompName.StartsWith("SlotUp"))
+		{
+			SlotComponents.Add(EArtefactPosition::Up, Comp);
+		}
+		else if (CompName.StartsWith("SlotDown"))
+		{
+			SlotComponents.Add(EArtefactPosition::Down, Comp);
+		}
+	}
+}
+
+FTransform UArtefactManipulator::GetTargetSlotTransform(EArtefactPosition Position) const
+{
+	// Look up the cached component directly in O(1) time.
+	if (USceneComponent* const* FoundSlot = SlotComponents.Find(Position))
+	{
+		if (*FoundSlot)
+		{
+			return (*FoundSlot)->GetComponentTransform();
+		}
+	}
+
+	return FTransform::Identity;
+}
 void UArtefactManipulator::BeginPlay()
 {
 	Super::BeginPlay();
+
+	CacheSlotComponents();
 }
 
 void UArtefactManipulator::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
@@ -92,7 +145,7 @@ void UArtefactManipulator::HandleDirectionInput(FVector2D InputVector, FVector C
 	// Lock input immediately for exactly ONE clean grid step
 	bHasNeutralizedInput = false;
 
-	EArtifactPosition NewTargetPosition = CurrentPosition;
+	EArtefactPosition NewTargetPosition = CurrentPosition;
 
 	// 1. IS THE INPUT DOMINANTLY VERTICAL OR HORIZONTAL ON SCREEN?
 	if (FMath::Abs(InputVector.Y) > FMath::Abs(InputVector.X))
@@ -105,16 +158,16 @@ void UArtefactManipulator::HandleDirectionInput(FVector2D InputVector, FVector C
 		{
 			switch (CurrentPosition)
 			{
-			case EArtifactPosition::Down:
-				NewTargetPosition = EArtifactPosition::Forward;
+			case EArtefactPosition::Down:
+				NewTargetPosition = EArtefactPosition::Forward;
 				break;
 
-			case EArtifactPosition::Forward:
-				NewTargetPosition = EArtifactPosition::Up;
+			case EArtefactPosition::Forward:
+				NewTargetPosition = EArtefactPosition::Up;
 				break;
 
 			default:
-				NewTargetPosition = EArtifactPosition::Up;
+				NewTargetPosition = EArtefactPosition::Up;
 				break;
 			}
 		}
@@ -122,16 +175,16 @@ void UArtefactManipulator::HandleDirectionInput(FVector2D InputVector, FVector C
 		{
 			switch (CurrentPosition)
 			{
-			case EArtifactPosition::Up:
-				NewTargetPosition = EArtifactPosition::Forward;
+			case EArtefactPosition::Up:
+				NewTargetPosition = EArtefactPosition::Forward;
 				break;
 
-			case EArtifactPosition::Forward:
-				NewTargetPosition = EArtifactPosition::Down;
+			case EArtefactPosition::Forward:
+				NewTargetPosition = EArtefactPosition::Down;
 				break;
 
 			default:
-				NewTargetPosition = EArtifactPosition::Down;
+				NewTargetPosition = EArtefactPosition::Down;
 				break;
 			}
 		}
@@ -172,16 +225,16 @@ void UArtefactManipulator::HandleDirectionInput(FVector2D InputVector, FVector C
 				// Looking from behind: Screen Right = Character Right
 				switch (CurrentPosition)
 				{
-				case EArtifactPosition::Left:
-					NewTargetPosition = EArtifactPosition::Forward;
+				case EArtefactPosition::Left:
+					NewTargetPosition = EArtefactPosition::Forward;
 					break;
 
-				case EArtifactPosition::Forward:
-					NewTargetPosition = EArtifactPosition::Right;
+				case EArtefactPosition::Forward:
+					NewTargetPosition = EArtefactPosition::Right;
 					break;
 
 				default:
-					NewTargetPosition = EArtifactPosition::Right;
+					NewTargetPosition = EArtefactPosition::Right;
 					break;
 				}
 			}
@@ -190,16 +243,16 @@ void UArtefactManipulator::HandleDirectionInput(FVector2D InputVector, FVector C
 				// Looking from front: Screen Right = Character Left
 				switch (CurrentPosition)
 				{
-				case EArtifactPosition::Right:
-					NewTargetPosition = EArtifactPosition::Forward;
+				case EArtefactPosition::Right:
+					NewTargetPosition = EArtefactPosition::Forward;
 					break;
 
-				case EArtifactPosition::Forward:
-					NewTargetPosition = EArtifactPosition::Left;
+				case EArtefactPosition::Forward:
+					NewTargetPosition = EArtefactPosition::Left;
 					break;
 
 				default:
-					NewTargetPosition = EArtifactPosition::Left;
+					NewTargetPosition = EArtefactPosition::Left;
 					break;
 				}
 			}
@@ -211,16 +264,16 @@ void UArtefactManipulator::HandleDirectionInput(FVector2D InputVector, FVector C
 				// Looking from behind: Screen Left = Character Left
 				switch (CurrentPosition)
 				{
-				case EArtifactPosition::Right:
-					NewTargetPosition = EArtifactPosition::Forward;
+				case EArtefactPosition::Right:
+					NewTargetPosition = EArtefactPosition::Forward;
 					break;
 
-				case EArtifactPosition::Forward:
-					NewTargetPosition = EArtifactPosition::Left;
+				case EArtefactPosition::Forward:
+					NewTargetPosition = EArtefactPosition::Left;
 					break;
 
 				default:
-					NewTargetPosition = EArtifactPosition::Left;
+					NewTargetPosition = EArtefactPosition::Left;
 					break;
 				}
 			}
@@ -229,16 +282,16 @@ void UArtefactManipulator::HandleDirectionInput(FVector2D InputVector, FVector C
 				// Looking from front: Screen Left = Character Right
 				switch (CurrentPosition)
 				{
-				case EArtifactPosition::Left:
-					NewTargetPosition = EArtifactPosition::Forward;
+				case EArtefactPosition::Left:
+					NewTargetPosition = EArtefactPosition::Forward;
 					break;
 
-				case EArtifactPosition::Forward:
-					NewTargetPosition = EArtifactPosition::Right;
+				case EArtefactPosition::Forward:
+					NewTargetPosition = EArtefactPosition::Right;
 					break;
 
 				default:
-					NewTargetPosition = EArtifactPosition::Right;
+					NewTargetPosition = EArtefactPosition::Right;
 					break;
 				}
 			}
@@ -255,7 +308,7 @@ void UArtefactManipulator::HandleDirectionInput(FVector2D InputVector, FVector C
 	}
 }
 
-void UArtefactManipulator::SnapVisualOffsetToSlot(EArtifactPosition TargetSlot)
+void UArtefactManipulator::SnapVisualOffsetToSlot(EArtefactPosition TargetSlot)
 {
 	if (ACharacter* OwnerCharacter = Cast<ACharacter>(GetOwner()))
 	{
@@ -281,7 +334,7 @@ void UArtefactManipulator::OnRep_EquippedArtefact()
 	}
 }
 
-void UArtefactManipulator::Server_ChangePosition_Implementation(EArtifactPosition NewPosition)
+void UArtefactManipulator::Server_ChangePosition_Implementation(EArtefactPosition NewPosition)
 {
 	CurrentPosition = NewPosition;
 
@@ -311,7 +364,7 @@ void UArtefactManipulator::Server_DropArtefact_Implementation(AArtefactBase* Art
 	ArtefactToDrop->SetActorLocationAndRotation(FinalLocation, FinalRotation, false, nullptr, ETeleportType::TeleportPhysics);
 
 	// 3. Activate ground state (collisions + server physics) AFTER it is safely in place
-	ArtefactToDrop->SetArtefactPosition(EArtifactPosition::None);
+	ArtefactToDrop->SetArtefactPosition(EArtefactPosition::None);
 
 	if (UPrimitiveComponent* ArtefactRoot = Cast<UPrimitiveComponent>(ArtefactToDrop->GetRootComponent()))
 	{
@@ -319,7 +372,7 @@ void UArtefactManipulator::Server_DropArtefact_Implementation(AArtefactBase* Art
 	}
 
 	// 4. Tell all clients to snap immediately and clear their manipulator reference
-	ArtefactToDrop->Multicast_OnDropped(FinalLocation, FinalRotation);
+	ArtefactToDrop->Multicast_OnDropped(CharOwner, FinalLocation, FinalRotation);
 
 	ResetCurrentPosition();
 
@@ -327,59 +380,59 @@ void UArtefactManipulator::Server_DropArtefact_Implementation(AArtefactBase* Art
 	ArtefactToDrop->SetOwner(nullptr);
 }
 
-FTransform UArtefactManipulator::GetTargetSlotTransform(EArtifactPosition Position) const
-{
-	ACharacter* OwnerCharacter = Cast<ACharacter>(GetOwner());
-	if (!OwnerCharacter || !OwnerCharacter->GetMesh()) return FTransform::Identity;
-
-	FString ComponentName;
-	switch (Position)
-	{
-		case EArtifactPosition::Forward:
-			ComponentName = "SlotForward";
-			break;
-		case EArtifactPosition::Left:
-			ComponentName = "SlotLeft";
-			break;
-		case EArtifactPosition::Right:
-			ComponentName = "SlotRight";
-			break;
-		case EArtifactPosition::Up:
-			ComponentName = "SlotUp";
-			break;
-		case EArtifactPosition::Down:
-			ComponentName = "SlotDown";
-			break;
-		default:
-			return FTransform::Identity;
-	}
-
-	TArray<USceneComponent*> FoundChildren;
-	OwnerCharacter->GetMesh()->GetChildrenComponents(true, FoundChildren);
-
-	for (USceneComponent* Comp : FoundChildren)
-	{
-		if (Comp && Comp->GetName().StartsWith(ComponentName))
-		{
-			// RETURNERA VÄRLDSTRANSFORMEN: Ger oss exakt den punkt du ser i Blueprint-editorn
-			return Comp->GetComponentTransform();
-		}
-	}
-
-	return FTransform::Identity;
-}
+//FTransform UArtefactManipulator::GetTargetSlotTransform(EArtefactPosition Position) const
+//{
+//	ACharacter* OwnerCharacter = Cast<ACharacter>(GetOwner());
+//	if (!OwnerCharacter || !OwnerCharacter->GetMesh()) return FTransform::Identity;
+//
+//	FString ComponentName;
+//	switch (Position)
+//	{
+//		case EArtefactPosition::Forward:
+//			ComponentName = "SlotForward";
+//			break;
+//		case EArtefactPosition::Left:
+//			ComponentName = "SlotLeft";
+//			break;
+//		case EArtefactPosition::Right:
+//			ComponentName = "SlotRight";
+//			break;
+//		case EArtefactPosition::Up:
+//			ComponentName = "SlotUp";
+//			break;
+//		case EArtefactPosition::Down:
+//			ComponentName = "SlotDown";
+//			break;
+//		default:
+//			return FTransform::Identity;
+//	}
+//
+//	TArray<USceneComponent*> FoundChildren;
+//	OwnerCharacter->GetMesh()->GetChildrenComponents(true, FoundChildren);
+//
+//	for (USceneComponent* Comp : FoundChildren)
+//	{
+//		if (Comp && Comp->GetName().StartsWith(ComponentName))
+//		{
+//			// RETURNERA VÄRLDSTRANSFORMEN: Ger oss exakt den punkt du ser i Blueprint-editorn
+//			return Comp->GetComponentTransform();
+//		}
+//	}
+//
+//	return FTransform::Identity;
+//}
 
 void UArtefactManipulator::ResetCurrentPosition()
 {
-	CurrentPosition = EArtifactPosition::Forward;
+	CurrentPosition = EArtefactPosition::Forward;
 	bIsGonnaPutDownArtefact = false;
 	bHasNeutralizedInput = true;
 
 	// Snap local offset directly to SlotForward so it doesn't fly across the room on initial pickup.
-	SnapVisualOffsetToSlot(EArtifactPosition::Forward);
+	SnapVisualOffsetToSlot(EArtefactPosition::Forward);
 
 	if (EquippedArtefact != nullptr)
 	{
-		EquippedArtefact->SetArtefactPosition(EArtifactPosition::Forward);
+		EquippedArtefact->SetArtefactPosition(EArtefactPosition::Forward);
 	}
 }

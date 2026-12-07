@@ -6,7 +6,7 @@
 
 // Framåtdeklaration av både klassen och enumen.
 class AArtefactBase;
-enum class EArtifactPosition : uint8;
+enum class EArtefactPosition : uint8;
 
 UCLASS(ClassGroup = (Custom), meta = (BlueprintSpawnableComponent))
 class ARTEFACTJUGGLE_API UArtefactManipulator : public UActorComponent
@@ -22,7 +22,9 @@ protected:
 	UFUNCTION()
 	void OnRep_EquippedArtefact();
 
-	void SnapVisualOffsetToSlot(EArtifactPosition TargetSlot);
+	void CacheSlotComponents();
+
+	void SnapVisualOffsetToSlot(EArtefactPosition TargetSlot);
 
 public:
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
@@ -34,7 +36,7 @@ public:
 	void ResetCurrentPosition();
 
 	UFUNCTION(Server, Reliable)
-	void Server_ChangePosition(EArtifactPosition NewPosition);
+	void Server_ChangePosition(EArtefactPosition NewPosition);
 
 	UFUNCTION(Server, Reliable)
 	void Server_DropArtefact(class AArtefactBase* ArtefactToDrop, FVector FinalLocation, FRotator FinalRotation);
@@ -53,14 +55,18 @@ public:
 
 protected:
 	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Artefact")
-	EArtifactPosition CurrentPosition;
+	EArtefactPosition CurrentPosition;
 
 	UPROPERTY(EditAnywhere, Category = "Artefact Settings")
 	float InterpSpeed;
+
+	// Cached pointers to the slot SceneComponents on the character mesh for O(1) lookup in Tick
+	UPROPERTY()
+	TMap<EArtefactPosition, USceneComponent*> SlotComponents;
 
 	// Local offset and rotation relative to the character's mesh (eliminates movement lag)
 	FVector CurrentLocalOffset;
 	FRotator CurrentLocalRotation;
 
-	FTransform GetTargetSlotTransform(EArtifactPosition Position) const;
+	FTransform GetTargetSlotTransform(EArtefactPosition Position) const;
 };

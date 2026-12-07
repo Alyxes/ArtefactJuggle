@@ -202,6 +202,11 @@ void AArtefactJuggleCharacter::OnRep_CurrentArtefact()
 	UpdateMovementStats();
 }
 
+void AArtefactJuggleCharacter::Server_SetModifierPressed_Implementation(bool bNewPressed)
+{
+	bIsModifierPressed = bNewPressed;
+}
+
 void AArtefactJuggleCharacter::UpdateMovementStats()
 {
 	UCharacterMovementComponent* MoveComp = GetCharacterMovement();
@@ -225,7 +230,7 @@ void AArtefactJuggleCharacter::UpdateMovementStats()
 		else
 		{
 			// Otherwise, apply the artefact's multiplier to the default jump rotation rate.
-			MoveComp->RotationRate = FRotator(JumpRotMultiplier);
+			MoveComp->RotationRate = FRotator(0.0f, JumpRotMultiplier, 0.0f);
 		}
 	}
 	else
@@ -269,7 +274,7 @@ void AArtefactJuggleCharacter::PickUpArtefact_Implementation(AArtefactBase* Arte
 		ArtefactToPickUp->SetOwner(this);
 
 		// 4. Set authoritative position state (automatically updates collision & movement replication on server & clients)
-		ArtefactToPickUp->SetArtefactPosition(EArtifactPosition::Forward);
+		ArtefactToPickUp->SetArtefactPosition(EArtefactPosition::Forward);
 		Manipulator->ResetCurrentPosition();
 
 		if (GEngine)
@@ -363,7 +368,14 @@ void AArtefactJuggleCharacter::StartArtefactJuggle()
 	// Only activate control if there actually is an artefact.
 	if (bIsHoldingArtefact && CurrentArtefact != nullptr)
 	{
+		// 1. Local prediction for instant input response.
 		bIsModifierPressed = true;
+
+		// 2. Notify server so it updates the authoritative state and replicates to other players.
+		if (!HasAuthority())
+		{
+			Server_SetModifierPressed(true);
+		}
 
 		UArtefactManipulator* Manipulator = FindComponentByClass<UArtefactManipulator>();
 		if (Manipulator)
@@ -380,7 +392,14 @@ void AArtefactJuggleCharacter::StartArtefactJuggle()
 }
 void AArtefactJuggleCharacter::StopArtefactJuggle()
 {
+	// 1. Local prediction
 	bIsModifierPressed = false;
+
+	// 2. Notify server
+	if (!HasAuthority())
+	{
+		Server_SetModifierPressed(false);
+	}
 
 	UArtefactManipulator* Manipulator = FindComponentByClass<UArtefactManipulator>();
 	if (Manipulator)

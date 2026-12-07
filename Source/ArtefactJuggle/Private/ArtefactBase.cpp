@@ -15,7 +15,7 @@ AArtefactBase::AArtefactBase()
 	ArtefactMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("ArtefactMesh"));
 	RootComponent = ArtefactMesh;
 
-	CurrentPosition = EArtifactPosition::None;
+	CurrentPosition = EArtefactPosition::None;
 }
 
 void AArtefactBase::BeginPlay()
@@ -30,7 +30,7 @@ void AArtefactBase::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 
-	if (CurrentPosition == EArtifactPosition::None && ArtefactMesh && ArtefactMesh->IsSimulatingPhysics() && ArtefactMesh->IsGravityEnabled())
+	if (CurrentPosition == EArtefactPosition::None && ArtefactMesh && ArtefactMesh->IsSimulatingPhysics() && ArtefactMesh->IsGravityEnabled())
 	{
 		if (!FMath::IsNearlyEqual(GravityMultiplier, 1.0f))
 		{
@@ -49,7 +49,7 @@ void AArtefactBase::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
 	DOREPLIFETIME(AArtefactBase, CurrentPosition);
 }
 
-void AArtefactBase::SetArtefactPosition(EArtifactPosition NewPosition)
+void AArtefactBase::SetArtefactPosition(EArtefactPosition NewPosition)
 {
 	// Only the server (or Standalone player) is allowed to change the authoritative state
 	if (!HasAuthority()) return;
@@ -73,7 +73,7 @@ void AArtefactBase::UpdateStateConfiguration()
 {
 	if (!ArtefactMesh) return;
 
-	if (CurrentPosition == EArtifactPosition::None)
+	if (CurrentPosition == EArtefactPosition::None)
 	{
 		ArtefactMesh->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
 		ArtefactMesh->SetCollisionResponseToChannel(ECC_WorldStatic, ECR_Block);
@@ -107,15 +107,15 @@ void AArtefactBase::UpdateStateConfiguration()
 	}
 }
 
-void AArtefactBase::Multicast_OnDropped_Implementation(FVector DropLocation, FRotator DropRotation)
+void AArtefactBase::Multicast_OnDropped_Implementation(AActor* DroppingPlayer, FVector DropLocation, FRotator DropRotation)
 {
 	// On clients (spectators), snap immediately to the server's authoritative drop location
 	// so Unreal's network smoothing doesn't make the stone glide unevenly from the previous player's hand.
 	if (!HasAuthority())
 	{
-		if (AActor* CurrentOwner = GetOwner())
+		if (DroppingPlayer)
 		{
-			if (UArtefactManipulator* Manipulator = CurrentOwner->FindComponentByClass<UArtefactManipulator>())
+			if (UArtefactManipulator* Manipulator = DroppingPlayer->FindComponentByClass<UArtefactManipulator>())
 			{
 				if (Manipulator->EquippedArtefact == this)
 				{

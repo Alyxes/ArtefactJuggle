@@ -49,10 +49,6 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Input")
 	UInputAction* MouseLookAction;
 
-	// Keeps track of if the player is pushing the modifier-button.
-	UPROPERTY(Replicated, BlueprintReadWrite, Category = "Artefact Juggle")
-	bool bIsModifierPressed = false;
-
 	bool bIsPressingMove = false;
 
 public:
@@ -121,6 +117,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Artefact Juggle")
 	void UpdateMovementStats();
 
+	// Server RPC to synchronize modifier state from client to server
+	UFUNCTION(Server, Reliable)
+	void Server_SetModifierPressed(bool bNewPressed);
+
 public:
 	// Keeps track of the artefact the player is currently holding.
 	UPROPERTY(ReplicatedUsing = OnRep_CurrentArtefact, BlueprintReadWrite, Category = "Artefact Juggle")
@@ -129,6 +129,10 @@ public:
 	// Keeps track of if the player is holding an artefact.
 	UPROPERTY(Replicated, BlueprintReadWrite, Category = "Artefact Juggle")
 	bool bIsHoldingArtefact = false;
+
+	// Keeps track of if the player is pushing the modifier-button.
+	UPROPERTY(Replicated, BlueprintReadWrite, Category = "Artefact Juggle")
+	bool bIsModifierPressed = false;
 
 public:
 

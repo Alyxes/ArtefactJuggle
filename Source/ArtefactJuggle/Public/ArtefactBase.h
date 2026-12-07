@@ -6,7 +6,7 @@
 
 // Network-safe enum for the 5 fixed slots plus an empty state (None)
 UENUM(BlueprintType)
-enum class EArtifactPosition : uint8
+enum class EArtefactPosition : uint8
 {
 	Forward   UMETA(DisplayName = "Forward"),
 	Left      UMETA(DisplayName = "Left"),
@@ -41,19 +41,19 @@ public:
 
 	// Server-authoritative setter: Call this whenever the artefact changes state (picked up, moved slot, or dropped)
 	UFUNCTION(BlueprintCallable, Category = "Artefact|State")
-	void SetArtefactPosition(EArtifactPosition NewPosition);
+	void SetArtefactPosition(EArtefactPosition NewPosition);
 
 	UFUNCTION(BlueprintPure, Category = "Artefact|State")
-	EArtifactPosition GetArtefactPosition() const { return CurrentPosition; }
+	EArtefactPosition GetArtefactPosition() const { return CurrentPosition; }
 
 	// Broadcasts an instant teleport to all clients when dropped so spectators don't see uneven network smoothing
 	UFUNCTION(NetMulticast, Reliable)
-	void Multicast_OnDropped(FVector DropLocation, FRotator DropRotation);
+	void Multicast_OnDropped(AActor* DroppingPlayer, FVector DropLocation, FRotator DropRotation);
 
 protected:
 	// Replicated state variable. Only modified via SetArtefactPosition on the server.
 	UPROPERTY(ReplicatedUsing = OnRep_CurrentPosition, BlueprintReadOnly, Category = "Artefact|State")
-	EArtifactPosition CurrentPosition;
+	EArtefactPosition CurrentPosition;
 
 public:
 	// The physical mesh visible in the world
