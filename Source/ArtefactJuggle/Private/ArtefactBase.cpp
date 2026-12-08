@@ -69,41 +69,120 @@ void AArtefactBase::OnRep_CurrentPosition()
 	UpdateStateConfiguration();
 }
 
+//void AArtefactBase::UpdateStateConfiguration()
+//{
+//	if (!ArtefactMesh) return;
+//
+//	if (CurrentPosition == EArtefactPosition::None)
+//	{
+//		ArtefactMesh->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
+//		ArtefactMesh->SetCollisionResponseToChannel(ECC_WorldStatic, ECR_Block);
+//		ArtefactMesh->SetCollisionResponseToChannel(ECC_WorldDynamic, ECR_Block);
+//
+//		// Only the server runs physics simulation; clients receive movement via replication.
+//		if (HasAuthority())
+//		{
+//			ArtefactMesh->SetSimulatePhysics(true);
+//			ArtefactMesh->WakeAllRigidBodies();
+//		}
+//
+//		if (GEngine)
+//		{
+//			GEngine->AddOnScreenDebugMessage(-1, 2.f, FColor::Green, TEXT("C++ State: On Ground (Collision & Movement Rep ON)"));
+//		}
+//	}
+//	else
+//	{
+//		ArtefactMesh->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+//		ArtefactMesh->SetCollisionResponseToChannel(ECC_WorldStatic, ECR_Ignore);
+//		ArtefactMesh->SetCollisionResponseToChannel(ECC_WorldDynamic, ECR_Ignore);
+//
+//		// Turn off physics on both server and client so gravity doesn't pull it out of the player's hands.
+//		ArtefactMesh->SetSimulatePhysics(false);
+//
+//		if (GEngine)
+//		{
+//			GEngine->AddOnScreenDebugMessage(-1, 2.f, FColor::Yellow, TEXT("C++ State: Held (Collision & Movement Rep OFF)"));
+//		}
+//	}
+//}
+
+void AArtefactBase::SetXYRotationLocked(bool bLock)
+{
+	if (!ArtefactMesh) return;
+
+	if (FBodyInstance* BodyInst = ArtefactMesh->GetBodyInstance())
+	{
+		BodyInst->bLockXRotation = bLock;
+		BodyInst->bLockYRotation = bLock;
+		BodyInst->bLockZRotation = false;
+
+		// Required so Chaos physics immediately applies the updated lock flags
+		BodyInst->SetDOFLock(EDOFMode::SixDOF);
+	}
+}
+
 void AArtefactBase::UpdateStateConfiguration()
 {
 	if (!ArtefactMesh) return;
 
 	if (CurrentPosition == EArtefactPosition::None)
 	{
+		// Restore world collisions when resting/dropped in the world
 		ArtefactMesh->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
 		ArtefactMesh->SetCollisionResponseToChannel(ECC_WorldStatic, ECR_Block);
 		ArtefactMesh->SetCollisionResponseToChannel(ECC_WorldDynamic, ECR_Block);
 
-		// Only the server runs physics simulation; clients receive movement via replication.
-		if (HasAuthority())
+		switch (PhysicsBehaviour)
 		{
-			ArtefactMesh->SetSimulatePhysics(true);
-			ArtefactMesh->WakeAllRigidBodies();
-		}
+			case EArtefactPhysicsBehaviour::StandSteady:
+				ArtefactMesh->SetLinearDamping(0.0f);
+				ArtefactMesh->SetAngularDamping(20.0f);
+				SetXYRotationLocked(true);
 
-		if (GEngine)
-		{
-			GEngine->AddOnScreenDebugMessage(-1, 2.f, FColor::Green, TEXT("C++ State: On Ground (Collision & Movement Rep ON)"));
+				if (HasAuthority())
+				{
+					ArtefactMesh->SetSimulatePhysics(true);
+					ArtefactMesh->SetEnableGravity(true);
+					ArtefactMesh->WakeAllRigidBodies();
+				}
+				break;
+
+			case EArtefactPhysicsBehaviour::SimulatePhysics:
+				ArtefactMesh->SetLinearDamping(0.05f);
+				ArtefactMesh->SetAngularDamping(0.05f);
+				SetXYRotationLocked(false);
+
+				if (HasAuthority())
+				{
+					ArtefactMesh->SetSimulatePhysics(true);
+					ArtefactMesh->SetEnableGravity(true);
+					ArtefactMesh->WakeAllRigidBodies();
+				}
+				break;
+
+			case EArtefactPhysicsBehaviour::HoverStatic:
+			case EArtefactPhysicsBehaviour::HoverDynamic:
+				// Neither hover mode uses Chaos physics; HoverDynamic will be driven by custom deterministic code
+				ArtefactMesh->SetSimulatePhysics(false);
+				ArtefactMesh->SetEnableGravity(false);
+				SetXYRotationLocked(true);
+				break;
 		}
 	}
 	else
 	{
+		// Held state: ignore world/pawn collisions (still blocks custom Projectile channel)
 		ArtefactMesh->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
 		ArtefactMesh->SetCollisionResponseToChannel(ECC_WorldStatic, ECR_Ignore);
 		ArtefactMesh->SetCollisionResponseToChannel(ECC_WorldDynamic, ECR_Ignore);
 
-		// Turn off physics on both server and client so gravity doesn't pull it out of the player's hands.
+		// Disable physics and gravity on both server and clients while carried
 		ArtefactMesh->SetSimulatePhysics(false);
-
-		if (GEngine)
-		{
-			GEngine->AddOnScreenDebugMessage(-1, 2.f, FColor::Yellow, TEXT("C++ State: Held (Collision & Movement Rep OFF)"));
-		}
+		ArtefactMesh->SetEnableGravity(false);
+		ArtefactMesh->SetLinearDamping(0.0f);
+		ArtefactMesh->SetAngularDamping(0.0f);
+		SetXYRotationLocked(false);
 	}
 }
 
