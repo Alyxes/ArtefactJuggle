@@ -290,9 +290,8 @@ void AArtefactJuggleCharacter::DropArtefact()
 	if (!bIsHoldingArtefact || CurrentArtefact == nullptr)
 	{
 		if (GEngine)
-		{
 			GEngine->AddOnScreenDebugMessage(-1, 5.f, FColor::Red, TEXT("C++: No Artefact carried! Cannot drop!"));
-		}
+
 		return;
 	}
 
@@ -317,7 +316,7 @@ void AArtefactJuggleCharacter::DropArtefact()
 	// 2. DETERMINE TARGET LOCATION AND ROTATION
 	if (CurrentArtefact->bDropInPlace)
 	{
-		// Keep the exact world location and rotation where the artefact is currently held
+		// Keep the exact world location and rotation where the artefact is currently held.
 		FinalDropLocation = CurrentArtefact->GetActorLocation();
 		PutdownRotation = CurrentArtefact->GetActorRotation();
 	}

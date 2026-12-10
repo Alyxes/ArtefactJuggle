@@ -45,7 +45,7 @@ protected:
 	void UpdateStateConfiguration();
 
 	// Locks or unlocks X and Y rotation on the physics body so the artefact cannot tip over.
-	void SetXYRotationLocked(bool bLock);
+	void SetXYRotationLocked(bool bLocked);
 
 public:
 	virtual void Tick(float DeltaTime) override;

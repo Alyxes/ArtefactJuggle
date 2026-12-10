@@ -107,18 +107,19 @@ void AArtefactBase::OnRep_CurrentPosition()
 //	}
 //}
 
-void AArtefactBase::SetXYRotationLocked(bool bLock)
+void AArtefactBase::SetXYRotationLocked(bool bLocked)
 {
 	if (!ArtefactMesh) return;
 
 	if (FBodyInstance* BodyInst = ArtefactMesh->GetBodyInstance())
 	{
-		BodyInst->bLockXRotation = bLock;
-		BodyInst->bLockYRotation = bLock;
-		BodyInst->bLockZRotation = false;
-
-		// Required so Chaos physics immediately applies the updated lock flags
-		BodyInst->SetDOFLock(EDOFMode::SixDOF);
+		BodyInst->bLockXRotation = bLocked;
+		BodyInst->bLockYRotation = bLocked;
+		BodyInst->bLockZRotation = bLocked;
+		BodyInst->bLockXTranslation = false;
+		BodyInst->bLockYTranslation = false;
+		BodyInst->bLockZTranslation = false;
+		BodyInst->SetDOFLock(bLocked ? EDOFMode::SixDOF : EDOFMode::Default);
 	}
 }
 
@@ -135,39 +136,41 @@ void AArtefactBase::UpdateStateConfiguration()
 
 		switch (PhysicsBehaviour)
 		{
-			case EArtefactPhysicsBehaviour::StandSteady:
-				ArtefactMesh->SetLinearDamping(0.0f);
-				ArtefactMesh->SetAngularDamping(20.0f);
-				SetXYRotationLocked(true);
+		case EArtefactPhysicsBehaviour::StandSteady:
+			ArtefactMesh->SetLinearDamping(0.0f);
+			ArtefactMesh->SetAngularDamping(20.0f);
+			ArtefactMesh->SetEnableGravity(true);
+			SetXYRotationLocked(true);
 
-				if (HasAuthority())
-				{
-					ArtefactMesh->SetSimulatePhysics(true);
-					ArtefactMesh->SetEnableGravity(true);
-					ArtefactMesh->WakeAllRigidBodies();
-				}
-				break;
+			if (HasAuthority())
+			{
+				ArtefactMesh->SetSimulatePhysics(true);
+				ArtefactMesh->SetPhysicsLinearVelocity(FVector::ZeroVector);
+				ArtefactMesh->WakeAllRigidBodies();
+			}
+			break;
 
-			case EArtefactPhysicsBehaviour::SimulatePhysics:
-				ArtefactMesh->SetLinearDamping(0.05f);
-				ArtefactMesh->SetAngularDamping(0.05f);
-				SetXYRotationLocked(false);
+		case EArtefactPhysicsBehaviour::SimulatePhysics:
+			ArtefactMesh->SetLinearDamping(0.0f);
+			ArtefactMesh->SetAngularDamping(0.05f);
+			ArtefactMesh->SetEnableGravity(true);
+			SetXYRotationLocked(false);
 
-				if (HasAuthority())
-				{
-					ArtefactMesh->SetSimulatePhysics(true);
-					ArtefactMesh->SetEnableGravity(true);
-					ArtefactMesh->WakeAllRigidBodies();
-				}
-				break;
+			if (HasAuthority())
+			{
+				ArtefactMesh->SetSimulatePhysics(true);
+				ArtefactMesh->SetPhysicsLinearVelocity(FVector::ZeroVector);
+				ArtefactMesh->WakeAllRigidBodies();
+			}
+			break;
 
-			case EArtefactPhysicsBehaviour::HoverStatic:
-			case EArtefactPhysicsBehaviour::HoverDynamic:
-				// Neither hover mode uses Chaos physics; HoverDynamic will be driven by custom deterministic code
-				ArtefactMesh->SetSimulatePhysics(false);
-				ArtefactMesh->SetEnableGravity(false);
-				SetXYRotationLocked(true);
-				break;
+		case EArtefactPhysicsBehaviour::HoverStatic:
+		case EArtefactPhysicsBehaviour::HoverDynamic:
+			// Neither hover mode uses Chaos physics; HoverDynamic will be driven by custom deterministic code
+			ArtefactMesh->SetSimulatePhysics(false);
+			ArtefactMesh->SetEnableGravity(false);
+			SetXYRotationLocked(true);
+			break;
 		}
 	}
 	else
