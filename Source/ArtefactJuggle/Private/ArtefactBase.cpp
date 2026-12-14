@@ -159,7 +159,7 @@ void AArtefactBase::UpdateStateConfiguration()
 			if (HasAuthority())
 			{
 				ArtefactMesh->SetSimulatePhysics(true);
-				ArtefactMesh->SetPhysicsLinearVelocity(FVector::ZeroVector);
+				// ArtefactMesh->SetPhysicsLinearVelocity(FVector::ZeroVector);
 				ArtefactMesh->WakeAllRigidBodies();
 			}
 			break;

@@ -41,10 +41,13 @@ public:
 	UFUNCTION(Server, Reliable)
 	void Server_DropArtefact(class AArtefactBase* ArtefactToDrop, FVector FinalLocation, FRotator FinalRotation);
 
+	// Calculates the exact target location and upright rotation based on the snap threshold when dropping in place.
+	UFUNCTION(BlueprintCallable, Category = "Artefact")
+	void GetResolvedDropTransform(FVector& OutLocation, FRotator& OutRotation) const;
+
 	UPROPERTY(ReplicatedUsing = OnRep_EquippedArtefact, BlueprintReadWrite, Category = "Artefact")
 	class AArtefactBase* EquippedArtefact;
 
-	// UPROPERTY(Replicated, BlueprintReadWrite, Category = "Artefact")
 	bool bHasNeutralizedInput;
 
 	UPROPERTY(BlueprintReadWrite, Category = "Artefact")
@@ -53,20 +56,31 @@ public:
 	UPROPERTY(BlueprintReadWrite, Category = "Artefact")
 	bool bIsGonnaPutDownArtefact;
 
+	// Threshold (0.0 - 1.0) for how far the artefact must have moved toward the new slot to snap forward instead of back.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Artefact Settings", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float DropSnapProgressThreshold;
+
 protected:
 	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Artefact")
 	EArtefactPosition CurrentPosition;
 
+	// Stores the previous slot to measure transition progress when dropping in .
+	EArtefactPosition PreviousPosition;
+
 	UPROPERTY(EditAnywhere, Category = "Artefact Settings")
 	float InterpSpeed;
 
-	// Cached pointers to the slot SceneComponents on the character mesh for O(1) lookup in Tick
+	// Cached pointers to the slot SceneComponents on the character mesh for O(1) lookup in Tick.
 	UPROPERTY()
 	TMap<EArtefactPosition, USceneComponent*> SlotComponents;
 
-	// Local offset and rotation relative to the character's mesh (eliminates movement lag)
+	// Local offset and rotation relative to the character's mesh (eliminates movement lag).
 	FVector CurrentLocalOffset;
 	FRotator CurrentLocalRotation;
+
+	// Tracks the character's previous frame Yaw to calculate accurate angular velocity for centrifugal release.
+	float PreviousCharacterYaw;
+	float CurrentCharacterYawVelocityRad;
 
 	FTransform GetTargetSlotTransform(EArtefactPosition Position) const;
 };

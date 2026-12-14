@@ -14,11 +14,17 @@ UArtefactManipulator::UArtefactManipulator()
 	SetIsReplicatedByDefault(true);
 
 	CurrentPosition = EArtefactPosition::Forward;
+	PreviousPosition = EArtefactPosition::Forward;
+	DropSnapProgressThreshold = 0.5f;
+
 	InterpSpeed = 10.0f;
 	bIsControllingArtefact = false;
 	bIsGonnaPutDownArtefact = false;
 	bHasNeutralizedInput = true;
 	EquippedArtefact = nullptr;
+
+	PreviousCharacterYaw = 0.0f;
+	CurrentCharacterYawVelocityRad = 0.0f;
 
 	CurrentLocalOffset = FVector::ZeroVector;
 	CurrentLocalRotation = FRotator::ZeroRotator;
@@ -92,6 +98,15 @@ void UArtefactManipulator::TickComponent(float DeltaTime, ELevelTick TickType, F
 	{
 		ACharacter* OwnerCharacter = Cast<ACharacter>(GetOwner());
 		if (!OwnerCharacter || !OwnerCharacter->GetMesh()) return;
+
+		// Calculate character's angular velocity around the Z-axis (in radians/sec) for centrifugal throw physics.
+		float CurrentYaw = OwnerCharacter->GetActorRotation().Yaw;
+		if (DeltaTime > SMALL_NUMBER)
+		{
+			float DeltaYawDeg = FMath::FindDeltaAngleDegrees(PreviousCharacterYaw, CurrentYaw);
+			CurrentCharacterYawVelocityRad = FMath::DegreesToRadians(DeltaYawDeg / DeltaTime);
+		}
+		PreviousCharacterYaw = CurrentYaw;
 
 		USceneComponent* ArtefactRoot = EquippedArtefact->GetRootComponent();
 		FTransform MeshWorldTransform = OwnerCharacter->GetMesh()->GetComponentTransform();
@@ -301,6 +316,7 @@ void UArtefactManipulator::HandleDirectionInput(FVector2D InputVector, FVector C
 	// NETWORK OPTIMIZATION: Only send RPC to server if the position actually changed
 	if (NewTargetPosition != CurrentPosition)
 	{
+		PreviousPosition = CurrentPosition;
 		CurrentPosition = NewTargetPosition;
 
 		// Update locally for instant visual responsiveness, then notify the server
@@ -336,7 +352,11 @@ void UArtefactManipulator::OnRep_EquippedArtefact()
 
 void UArtefactManipulator::Server_ChangePosition_Implementation(EArtefactPosition NewPosition)
 {
-	CurrentPosition = NewPosition;
+	if (CurrentPosition != NewPosition)
+	{
+		PreviousPosition = CurrentPosition;
+		CurrentPosition = NewPosition;
+	}
 
 	if (EquippedArtefact)
 	{
@@ -368,6 +388,25 @@ void UArtefactManipulator::Server_DropArtefact_Implementation(AArtefactBase* Art
 
 	if (UPrimitiveComponent* ArtefactRoot = Cast<UPrimitiveComponent>(ArtefactToDrop->GetRootComponent()))
 	{
+		// Apply inherited movement and centrifugal velocity when released in SimulatePhysics mode.
+		if (ArtefactToDrop->PhysicsBehaviour == EArtefactPhysicsBehaviour::SimulatePhysics)
+		{
+			// 1. Character's linear velocity (running/jumping)
+			FVector LinearVelocity = CharOwner->GetVelocity();
+
+			// 2. Tangential (centrifugal) velocity from character spinning: v = omega x r
+			FVector AngularVelocityVec(0.0f, 0.0f, CurrentCharacterYawVelocityRad);
+			FVector RadiusVector = FinalLocation - CharOwner->GetActorLocation();
+			RadiusVector.Z = 0.0f; // Keep centrifugal throw horizontal
+
+			FVector TangentialVelocity = FVector::CrossProduct(AngularVelocityVec, RadiusVector);
+
+			// Combine linear and tangential velocity and apply to the physics body
+			FVector TotalReleaseVelocity = LinearVelocity + TangentialVelocity;
+			ArtefactRoot->SetPhysicsLinearVelocity(TotalReleaseVelocity);
+			ArtefactRoot->SetPhysicsAngularVelocityInRadians(AngularVelocityVec);
+		}
+
 		ArtefactRoot->WakeAllRigidBodies();
 	}
 
@@ -379,52 +418,10 @@ void UArtefactManipulator::Server_DropArtefact_Implementation(AArtefactBase* Art
 	// 5. Clear network ownership
 	ArtefactToDrop->SetOwner(nullptr);
 }
-
-//FTransform UArtefactManipulator::GetTargetSlotTransform(EArtefactPosition Position) const
-//{
-//	ACharacter* OwnerCharacter = Cast<ACharacter>(GetOwner());
-//	if (!OwnerCharacter || !OwnerCharacter->GetMesh()) return FTransform::Identity;
-//
-//	FString ComponentName;
-//	switch (Position)
-//	{
-//		case EArtefactPosition::Forward:
-//			ComponentName = "SlotForward";
-//			break;
-//		case EArtefactPosition::Left:
-//			ComponentName = "SlotLeft";
-//			break;
-//		case EArtefactPosition::Right:
-//			ComponentName = "SlotRight";
-//			break;
-//		case EArtefactPosition::Up:
-//			ComponentName = "SlotUp";
-//			break;
-//		case EArtefactPosition::Down:
-//			ComponentName = "SlotDown";
-//			break;
-//		default:
-//			return FTransform::Identity;
-//	}
-//
-//	TArray<USceneComponent*> FoundChildren;
-//	OwnerCharacter->GetMesh()->GetChildrenComponents(true, FoundChildren);
-//
-//	for (USceneComponent* Comp : FoundChildren)
-//	{
-//		if (Comp && Comp->GetName().StartsWith(ComponentName))
-//		{
-//			// RETURNERA VÄRLDSTRANSFORMEN: Ger oss exakt den punkt du ser i Blueprint-editorn
-//			return Comp->GetComponentTransform();
-//		}
-//	}
-//
-//	return FTransform::Identity;
-//}
-
 void UArtefactManipulator::ResetCurrentPosition()
 {
 	CurrentPosition = EArtefactPosition::Forward;
+	PreviousPosition = EArtefactPosition::Forward;
 	bIsGonnaPutDownArtefact = false;
 	bHasNeutralizedInput = true;
 
@@ -435,4 +432,35 @@ void UArtefactManipulator::ResetCurrentPosition()
 	{
 		EquippedArtefact->SetArtefactPosition(EArtefactPosition::Forward);
 	}
+}
+
+void UArtefactManipulator::GetResolvedDropTransform(FVector& OutLocation, FRotator& OutRotation) const
+{
+	FTransform TargetTransform = GetTargetSlotTransform(CurrentPosition);
+	FTransform ChosenTransform = TargetTransform;
+
+	if (EquippedArtefact && PreviousPosition != CurrentPosition)
+	{
+		FTransform PrevTransform = GetTargetSlotTransform(PreviousPosition);
+		FVector PrevLoc = PrevTransform.GetLocation();
+		FVector TargetLoc = TargetTransform.GetLocation();
+		FVector CurrentLoc = EquippedArtefact->GetActorLocation();
+
+		float TotalDist = FVector::Dist(PrevLoc, TargetLoc);
+		if (TotalDist > 1.0f)
+		{
+			float CurrentDist = FVector::Dist(PrevLoc, CurrentLoc);
+			float Progress = FMath::Clamp(CurrentDist / TotalDist, 0.0f, 1.0f);
+
+			if (Progress < DropSnapProgressThreshold)
+			{
+				ChosenTransform = PrevTransform;
+			}
+		}
+	}
+
+	OutLocation = ChosenTransform.GetLocation();
+
+	// Use the exact target rotation of the chosen slot (including Pitch and Roll)
+	OutRotation = ChosenTransform.GetRotation().Rotator();
 }

@@ -49,8 +49,6 @@ AArtefactJuggleCharacter::AArtefactJuggleCharacter()
 	FollowCamera->SetupAttachment(CameraBoom, USpringArmComponent::SocketName);
 	FollowCamera->bUsePawnControlRotation = false;
 
-	// Note: The skeletal mesh and anim blueprint references on the Mesh component (inherited from Character) 
-	// are set in the derived blueprint asset named ThirdPersonCharacter (to avoid direct content references in C++)
 	bIsModifierPressed = false;
 
 	bReplicates = true;
@@ -316,9 +314,20 @@ void AArtefactJuggleCharacter::DropArtefact()
 	// 2. DETERMINE TARGET LOCATION AND ROTATION
 	if (CurrentArtefact->bDropInPlace)
 	{
-		// Keep the exact world location and rotation where the artefact is currently held.
-		FinalDropLocation = CurrentArtefact->GetActorLocation();
-		PutdownRotation = CurrentArtefact->GetActorRotation();
+		// Resolve target slot location and upright rotation using the snap progress threshold
+		FVector DesiredSlotLocation = FVector::ZeroVector;
+		Manipulator->GetResolvedDropTransform(DesiredSlotLocation, PutdownRotation);
+
+		// Horizontal raycast from character center to resolved slot to prevent snapping inside walls
+		FVector CharacterCenter = GetActorLocation();
+		FHitResult WallHit;
+		FinalDropLocation = DesiredSlotLocation;
+
+		if (GetWorld()->LineTraceSingleByChannel(WallHit, CharacterCenter, DesiredSlotLocation, ECC_Visibility, TraceParams))
+		{
+			FVector TraceDirection = (DesiredSlotLocation - CharacterCenter).GetSafeNormal();
+			FinalDropLocation = WallHit.Location - (TraceDirection * 5.0f);
+		}
 	}
 	else
 	{
@@ -339,6 +348,33 @@ void AArtefactJuggleCharacter::DropArtefact()
 		FRotator CharacterRotation = GetActorRotation();
 		PutdownRotation = FRotator(0.0f, CharacterRotation.Yaw - 90.0f, 0.0f);
 	}
+
+	//// 2. DETERMINE TARGET LOCATION AND ROTATION
+	//if (CurrentArtefact->bDropInPlace)
+	//{
+	//	// Keep the exact world location and rotation where the artefact is currently held.
+	//	FinalDropLocation = CurrentArtefact->GetActorLocation();
+	//	PutdownRotation = CurrentArtefact->GetActorRotation();
+	//}
+	//else
+	//{
+	//	// Convert the artefact's local DropOffset into world space relative to the character
+	//	FVector CharacterCenter = GetActorLocation();
+	//	FVector DesiredWorldLocation = GetActorTransform().TransformPosition(CurrentArtefact->DropOffset);
+
+	//	// Horizontal raycast from character center to desired location to prevent placing inside walls
+	//	FHitResult WallHit;
+	//	FinalDropLocation = DesiredWorldLocation;
+
+	//	if (GetWorld()->LineTraceSingleByChannel(WallHit, CharacterCenter, DesiredWorldLocation, ECC_Visibility, TraceParams))
+	//	{
+	//		FVector TraceDirection = (DesiredWorldLocation - CharacterCenter).GetSafeNormal();
+	//		FinalDropLocation = WallHit.Location - (TraceDirection * 5.0f);
+	//	}
+
+	//	FRotator CharacterRotation = GetActorRotation();
+	//	PutdownRotation = FRotator(0.0f, CharacterRotation.Yaw - 90.0f, 0.0f);
+	//}
 
 	// 3. GROUND REQUIREMENT CHECK (Only for grounded physics behaviours)
 	const bool bRequiresGround = (CurrentArtefact->PhysicsBehaviour == EArtefactPhysicsBehaviour::StandSteady ||
@@ -374,85 +410,6 @@ void AArtefactJuggleCharacter::DropArtefact()
 	// 5. CALL SERVER FUNCTION TO EXECUTE THE DROP
 	Manipulator->Server_DropArtefact(CurrentArtefact, FinalDropLocation, PutdownRotation);
 }
-//void AArtefactJuggleCharacter::DropArtefact()
-//{
-//	// 1. SAFETY CHECK: Abort if we are not holding an artefact or the reference is invalid
-//	if (!bIsHoldingArtefact || CurrentArtefact == nullptr)
-//	{
-//		if (GEngine)
-//		{
-//			GEngine->AddOnScreenDebugMessage(-1, 5.f, FColor::Red, TEXT("C++: No Artefact carried! Cannot drop!"));
-//		}
-//		return;
-//	}
-//
-//	UArtefactManipulator* Manipulator = FindComponentByClass<UArtefactManipulator>();
-//	if (Manipulator)
-//	{
-//		Manipulator->bIsGonnaPutDownArtefact = true;
-//	}
-//	else
-//	{
-//		GEngine->AddOnScreenDebugMessage(-1, 2.f, FColor::Red, TEXT("C++: Manipulator component missing!"));
-//		return;
-//	}
-//
-//	// 2. PRE-COMPUTE GROUND TRACE CONDITIONS FIRST
-//	// Start from the character's reliable center point (immune to being inside walls)
-//	FVector CharacterCenter = GetActorLocation();
-//	FVector ForwardDirection = GetActorForwardVector();
-//
-//	// Max distance we prefer to place the stone (64 units forward)
-//	float TargetDistance = 64.0f;
-//	FVector HorizontalTraceEnd = CharacterCenter + (ForwardDirection * TargetDistance);
-//
-//	FCollisionQueryParams TraceParams;
-//	TraceParams.AddIgnoredActor(this);
-//	TraceParams.AddIgnoredActor(CurrentArtefact);
-//
-//	// 3. HORIZONTAL RAYCAST: Check for walls or obstacles in front of the character center
-//	FHitResult WallHit;
-//	FVector FinalHorizontalLocation = HorizontalTraceEnd;
-//
-//	if (GetWorld()->LineTraceSingleByChannel(WallHit, CharacterCenter, HorizontalTraceEnd, ECC_Visibility, TraceParams))
-//	{
-//		// Obstacle found! Pull the placement point back to the wall surface, minus a small margin (e.g., 5 units)
-//		FinalHorizontalLocation = WallHit.Location - (ForwardDirection * 5.0f);
-//	}
-//
-//	// 4. VERTICAL RAYCAST: Detect the floor starting from our safe horizontal location
-//	float MaxDropDepth = 200.0f; // Maximum distance allowed to drop into a pit or slope
-//	FVector GroundTraceStart = FinalHorizontalLocation;
-//	FVector GroundTraceEnd = GroundTraceStart - FVector(0.0f, 0.0f, MaxDropDepth);
-//
-//	FHitResult GroundHit;
-//	if (!GetWorld()->LineTraceSingleByChannel(GroundHit, GroundTraceStart, GroundTraceEnd, ECC_Visibility, TraceParams))
-//	{
-//		// BLOCKED MECHANIC: No ground detected within 200 units. Abort the drop entirely!
-//		Manipulator->bIsGonnaPutDownArtefact = false;
-//		GEngine->AddOnScreenDebugMessage(-1, 2.f, FColor::Red, TEXT("C++: Cannot drop here - Ground too far down or abyss!"));
-//		return;
-//	}
-//
-//	FRotator CharacterRotation = GetActorRotation();
-//	FRotator PutdownRotation = FRotator(0.0f, CharacterRotation.Yaw - 90.0f, 0.0f);
-//	// CurrentArtefact->SetActorRotation(PutdownRotation);
-//
-//	// Calculate final world position sitting flat on the detected ground
-//	FVector FinalDropLocation = FinalHorizontalLocation;
-//
-//	// Client-side visual prediction: immediately place the stone at the drop spot locally,
-//	// so it snaps instantaneously without waiting for the server round-trip.
-//	if (!HasAuthority())
-//	{
-//		Manipulator->EquippedArtefact = nullptr;
-//		Manipulator->bIsControllingArtefact = false;
-//		CurrentArtefact->SetActorLocationAndRotation(FinalDropLocation, PutdownRotation, false, nullptr, ETeleportType::TeleportPhysics);
-//	}
-//
-//	// 5. CALL SERVER FUNCTION TO EXECUTE THE DROP: This ensures the server validates and replicates the drop to all clients
-//	Manipulator->Server_DropArtefact(CurrentArtefact, FinalDropLocation, PutdownRotation);
-//}
 
 void AArtefactJuggleCharacter::StartArtefactJuggle()
 {
