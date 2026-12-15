@@ -24,6 +24,13 @@ void AArtefactBase::BeginPlay()
 
 	// Ensure initial collision and replication settings match the starting state
 	UpdateStateConfiguration();
+
+	if (ArtefactMesh && ArtefactMesh->GetStaticMesh())
+	{
+		const FVector BoxExtent = ArtefactMesh->GetStaticMesh()->GetBounds().BoxExtent;
+		const FVector MeshScale = ArtefactMesh->GetComponentScale();
+		HalfThickness = BoxExtent.Y * MeshScale.Y;
+	}
 }
 
 void AArtefactBase::Tick(float DeltaTime)
@@ -129,10 +136,11 @@ void AArtefactBase::UpdateStateConfiguration()
 
 	if (CurrentPosition == EArtefactPosition::None)
 	{
-		// Restore world collisions when resting/dropped in the world
+		// Restore world collisions when resting/dropped in the world.
 		ArtefactMesh->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
 		ArtefactMesh->SetCollisionResponseToChannel(ECC_WorldStatic, ECR_Block);
 		ArtefactMesh->SetCollisionResponseToChannel(ECC_WorldDynamic, ECR_Block);
+		ArtefactMesh->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
 
 		switch (PhysicsBehaviour)
 		{
@@ -159,14 +167,13 @@ void AArtefactBase::UpdateStateConfiguration()
 			if (HasAuthority())
 			{
 				ArtefactMesh->SetSimulatePhysics(true);
-				// ArtefactMesh->SetPhysicsLinearVelocity(FVector::ZeroVector);
 				ArtefactMesh->WakeAllRigidBodies();
 			}
 			break;
 
 		case EArtefactPhysicsBehaviour::HoverStatic:
 		case EArtefactPhysicsBehaviour::HoverDynamic:
-			// Neither hover mode uses Chaos physics; HoverDynamic will be driven by custom deterministic code
+			// Neither hover mode uses Chaos physics; HoverDynamic will be driven by custom deterministic code.
 			ArtefactMesh->SetSimulatePhysics(false);
 			ArtefactMesh->SetEnableGravity(false);
 			SetXYRotationLocked(true);
@@ -175,12 +182,14 @@ void AArtefactBase::UpdateStateConfiguration()
 	}
 	else
 	{
-		// Held state: ignore world/pawn collisions (still blocks custom Projectile channel)
+		// Held state: ignore world/pawn collisions (still blocks custom Projectile channel).
 		ArtefactMesh->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
 		ArtefactMesh->SetCollisionResponseToChannel(ECC_WorldStatic, ECR_Ignore);
 		ArtefactMesh->SetCollisionResponseToChannel(ECC_WorldDynamic, ECR_Ignore);
+		ArtefactMesh->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
+		
 
-		// Disable physics and gravity on both server and clients while carried
+		// Disable physics and gravity on both server and clients while carried.
 		ArtefactMesh->SetSimulatePhysics(false);
 		ArtefactMesh->SetEnableGravity(false);
 		ArtefactMesh->SetLinearDamping(0.0f);

@@ -75,7 +75,20 @@ FTransform UArtefactManipulator::GetTargetSlotTransform(EArtefactPosition Positi
 	{
 		if (*FoundSlot)
 		{
-			return (*FoundSlot)->GetComponentTransform();
+			FTransform SlotTransform = (*FoundSlot)->GetComponentTransform();
+
+			if (EquippedArtefact && GetOwner())
+			{
+				// Calculate outward direction from character center to the slot.
+				const FVector OwnerCenter = GetOwner()->GetActorLocation();
+				const FVector OutwardDir = (SlotTransform.GetLocation() - OwnerCenter).GetSafeNormal();
+
+				// Push the target location outward by the artefact's half-thickness.
+				const FVector OffsetLocation = SlotTransform.GetLocation() + (OutwardDir * EquippedArtefact->GetHalfThickness());
+				SlotTransform.SetLocation(OffsetLocation);
+			}
+
+			return SlotTransform;
 		}
 	}
 
@@ -436,10 +449,30 @@ void UArtefactManipulator::ResetCurrentPosition()
 
 void UArtefactManipulator::GetResolvedDropTransform(FVector& OutLocation, FRotator& OutRotation) const
 {
-	FTransform TargetTransform = GetTargetSlotTransform(CurrentPosition);
+	EArtefactPosition EffectivePosition = CurrentPosition;
+	bool bSkipTransform = false;
+
+	// 1. If the target slot itself is disallowed, redirect to Forward and skip snapping back.
+	if (EquippedArtefact &&
+		(!EquippedArtefact->bDropAbovePlayer && EffectivePosition == EArtefactPosition::Up
+		|| !EquippedArtefact->bDropBelowPlayer && EffectivePosition == EArtefactPosition::Down))
+	{
+		EffectivePosition = EArtefactPosition::Forward;
+		bSkipTransform = true;
+	}
+
+	// 2. If we are transitioning away from a disallowed previous slot, never snap back to it.
+	if (EquippedArtefact &&
+		((!EquippedArtefact->bDropAbovePlayer && PreviousPosition == EArtefactPosition::Up) ||
+			(!EquippedArtefact->bDropBelowPlayer && PreviousPosition == EArtefactPosition::Down)))
+	{
+		bSkipTransform = true;
+	}
+
+	FTransform TargetTransform = GetTargetSlotTransform(EffectivePosition);
 	FTransform ChosenTransform = TargetTransform;
 
-	if (EquippedArtefact && PreviousPosition != CurrentPosition)
+	if (!bSkipTransform && EquippedArtefact && PreviousPosition != EffectivePosition)
 	{
 		FTransform PrevTransform = GetTargetSlotTransform(PreviousPosition);
 		FVector PrevLoc = PrevTransform.GetLocation();

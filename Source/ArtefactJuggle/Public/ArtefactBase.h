@@ -47,6 +47,9 @@ protected:
 	// Locks or unlocks X and Y rotation on the physics body so the artefact cannot tip over.
 	void SetXYRotationLocked(bool bLocked);
 
+	// Cached half-thickness of the artefact along its local Y-axis (in cm).
+	float HalfThickness = 0.0f;
+
 public:
 	virtual void Tick(float DeltaTime) override;
 
@@ -62,6 +65,9 @@ public:
 	// Broadcasts an instant teleport to all clients when dropped so spectators don't see uneven network smoothing
 	UFUNCTION(NetMulticast, Reliable)
 	void Multicast_OnDropped(AActor* DroppingPlayer, FVector DropLocation, FRotator DropRotation);
+
+	UFUNCTION(BlueprintPure, Category = "Artefact|Dimensions")
+	float GetHalfThickness() const { return HalfThickness; }
 
 protected:
 	// Replicated state variable. Only modified via SetArtefactPosition on the server.
@@ -112,5 +118,13 @@ public:
 	// Local offset relative to the character used when dropping the artefact (ignored if bDropInPlace is true).
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Artefact|Placement", meta = (EditCondition = "!bDropInPlace"))
 	FVector DropOffset = FVector(64.0f, 0.0f, 0.0f);
+
+	// If true, the artefact can be dropped above the player's head (is not recommended when using Physics Behaviour StandSteady or SimulatePhysics).
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Artefact|Placement", meta = (EditCondition = "bDropInPlace"))
+	bool bDropAbovePlayer = true;
+
+	// If true, the artefact can be dropped below the player (is not recommended when artefacts are thinner than 30 cm).
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Artefact|Placement", meta = (EditCondition = "bDropInPlace"))
+	bool bDropBelowPlayer = true;
 
 };
