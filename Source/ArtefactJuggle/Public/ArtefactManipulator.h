@@ -48,6 +48,13 @@ public:
 	UPROPERTY(ReplicatedUsing = OnRep_EquippedArtefact, BlueprintReadWrite, Category = "Artefact")
 	class AArtefactBase* EquippedArtefact;
 
+	// Called by the character when landing so moving the artefact to Down is allowed again.
+	void NotifyCharacterLanded();
+
+	// Returns true if the character is currently standing on a held artefact in the Down slot.
+	UFUNCTION(BlueprintPure, Category = "Artefact")
+	bool IsStandingOnHeldArtefact() const;
+
 	bool bHasNeutralizedInput;
 
 	UPROPERTY(BlueprintReadWrite, Category = "Artefact")
@@ -81,6 +88,9 @@ protected:
 	// Tracks the character's previous frame Yaw to calculate accurate angular velocity for centrifugal release.
 	float PreviousCharacterYaw;
 	float CurrentCharacterYawVelocityRad;
+
+	// Prevents moving the artefact to Down again until the previous Down-jump has landed.
+	bool bCanMoveArtefactDown = true;
 
 	FTransform GetTargetSlotTransform(EArtefactPosition Position) const;
 };

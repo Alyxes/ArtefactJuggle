@@ -71,8 +71,8 @@ void AArtefactJuggleCharacter::SetupPlayerInputComponent(UInputComponent* Player
 	if (UEnhancedInputComponent* EnhancedInputComponent = Cast<UEnhancedInputComponent>(PlayerInputComponent)) {
 		
 		// Jumping
-		EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Started, this, &ACharacter::Jump);
-		EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Completed, this, &ACharacter::StopJumping);
+		EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Started, this, &AArtefactJuggleCharacter::DoJumpStart);
+		EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Completed, this, &AArtefactJuggleCharacter::DoJumpEnd);
 
 		// Moving
 		EnhancedInputComponent->BindAction(MoveAction, ETriggerEvent::Triggered, this, &AArtefactJuggleCharacter::Move);
@@ -130,6 +130,11 @@ void AArtefactJuggleCharacter::Move(const FInputActionValue& Value)
 		return;
 	}
 
+	if (UArtefactManipulator* Manipulator = FindComponentByClass<UArtefactManipulator>())
+	{
+		if (Manipulator->IsStandingOnHeldArtefact()) return;
+	}
+
 	DoMove(MovementVector.X, MovementVector.Y);
 }
 
@@ -184,6 +189,10 @@ void AArtefactJuggleCharacter::DoLook(float Yaw, float Pitch)
 
 void AArtefactJuggleCharacter::DoJumpStart()
 {
+	if (UArtefactManipulator* Manipulator = FindComponentByClass<UArtefactManipulator>())
+	{
+		if (Manipulator->IsStandingOnHeldArtefact()) return;
+	}
 	// signal the character to jump
 	Jump();
 }
@@ -242,6 +251,14 @@ void AArtefactJuggleCharacter::UpdateMovementStats()
 void AArtefactJuggleCharacter::OnMovementModeChanged(EMovementMode PrevMovementMode, uint8 PreviousCustomMode)
 {
 	Super::OnMovementModeChanged(PrevMovementMode, PreviousCustomMode);
+
+	if (PrevMovementMode == MOVE_Falling && GetCharacterMovement() && GetCharacterMovement()->IsMovingOnGround())
+	{
+		if (UArtefactManipulator* Manipulator = FindComponentByClass<UArtefactManipulator>())
+		{
+			Manipulator->NotifyCharacterLanded();
+		}
+	}
 
 	// Re-apply movement stats so landing restores the artefact-adjusted rotation rate rather than hardcoding defaults
 	UpdateMovementStats();

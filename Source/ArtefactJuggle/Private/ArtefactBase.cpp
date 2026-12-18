@@ -76,44 +76,6 @@ void AArtefactBase::OnRep_CurrentPosition()
 	UpdateStateConfiguration();
 }
 
-//void AArtefactBase::UpdateStateConfiguration()
-//{
-//	if (!ArtefactMesh) return;
-//
-//	if (CurrentPosition == EArtefactPosition::None)
-//	{
-//		ArtefactMesh->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
-//		ArtefactMesh->SetCollisionResponseToChannel(ECC_WorldStatic, ECR_Block);
-//		ArtefactMesh->SetCollisionResponseToChannel(ECC_WorldDynamic, ECR_Block);
-//
-//		// Only the server runs physics simulation; clients receive movement via replication.
-//		if (HasAuthority())
-//		{
-//			ArtefactMesh->SetSimulatePhysics(true);
-//			ArtefactMesh->WakeAllRigidBodies();
-//		}
-//
-//		if (GEngine)
-//		{
-//			GEngine->AddOnScreenDebugMessage(-1, 2.f, FColor::Green, TEXT("C++ State: On Ground (Collision & Movement Rep ON)"));
-//		}
-//	}
-//	else
-//	{
-//		ArtefactMesh->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
-//		ArtefactMesh->SetCollisionResponseToChannel(ECC_WorldStatic, ECR_Ignore);
-//		ArtefactMesh->SetCollisionResponseToChannel(ECC_WorldDynamic, ECR_Ignore);
-//
-//		// Turn off physics on both server and client so gravity doesn't pull it out of the player's hands.
-//		ArtefactMesh->SetSimulatePhysics(false);
-//
-//		if (GEngine)
-//		{
-//			GEngine->AddOnScreenDebugMessage(-1, 2.f, FColor::Yellow, TEXT("C++ State: Held (Collision & Movement Rep OFF)"));
-//		}
-//	}
-//}
-
 void AArtefactBase::SetXYRotationLocked(bool bLocked)
 {
 	if (!ArtefactMesh) return;

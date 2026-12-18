@@ -4,6 +4,7 @@
 #include "GameFramework/Character.h"
 #include "Kismet/KismetMathLibrary.h"
 #include "Net/UnrealNetwork.h"
+#include "GameFramework/CharacterMovementComponent.h"
 
 UArtefactManipulator::UArtefactManipulator()
 {
@@ -151,6 +152,16 @@ void UArtefactManipulator::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>&
 void UArtefactManipulator::SetIsControllingArtefact(bool bNewState)
 {
 	bIsControllingArtefact = bNewState;
+}
+
+void UArtefactManipulator::NotifyCharacterLanded()
+{
+	bCanMoveArtefactDown = true;
+}
+
+bool UArtefactManipulator::IsStandingOnHeldArtefact() const
+{
+	return (EquippedArtefact != nullptr && CurrentPosition == EArtefactPosition::Down);
 }
 
 void UArtefactManipulator::HandleDirectionInput(FVector2D InputVector, FVector CameraForwardVector)
@@ -326,13 +337,27 @@ void UArtefactManipulator::HandleDirectionInput(FVector2D InputVector, FVector C
 		}
 	}
 
-	// NETWORK OPTIMIZATION: Only send RPC to server if the position actually changed
+	// Prevent moving to Down again if we haven't landed from the previous Down-jump yet.
+	if (NewTargetPosition == EArtefactPosition::Down && !bCanMoveArtefactDown) return;
+
+	// NETWORK OPTIMIZATION: Only send RPC to server if the position actually changed.
 	if (NewTargetPosition != CurrentPosition)
 	{
+		if (NewTargetPosition == EArtefactPosition::Down)
+		{
+			if (ACharacter* CharOwner = Cast<ACharacter>(GetOwner()))
+			{
+				if (CharOwner->GetCharacterMovement() && CharOwner->GetCharacterMovement()->IsMovingOnGround())
+				{
+					bCanMoveArtefactDown = false;
+				}
+			}
+		}
+
 		PreviousPosition = CurrentPosition;
 		CurrentPosition = NewTargetPosition;
 
-		// Update locally for instant visual responsiveness, then notify the server
+		// Update locally for instant visual responsiveness, then notify the server.
 		Server_ChangePosition(NewTargetPosition);
 	}
 }
@@ -365,10 +390,41 @@ void UArtefactManipulator::OnRep_EquippedArtefact()
 
 void UArtefactManipulator::Server_ChangePosition_Implementation(EArtefactPosition NewPosition)
 {
+	if (NewPosition == EArtefactPosition::Down && !bCanMoveArtefactDown)
+	{
+		return;
+	}
+
 	if (CurrentPosition != NewPosition)
 	{
 		PreviousPosition = CurrentPosition;
 		CurrentPosition = NewPosition;
+
+		// Trigger skateboard-style hop if moved to Down while standing on the ground
+		if (NewPosition == EArtefactPosition::Down && EquippedArtefact)
+		{
+			if (AArtefactJuggleCharacter* CharOwner = Cast<AArtefactJuggleCharacter>(GetOwner()))
+			{
+				if (UCharacterMovementComponent* MoveComp = CharOwner->GetCharacterMovement())
+				{
+					if (MoveComp->IsMovingOnGround())
+					{
+						bCanMoveArtefactDown = false;
+
+						// Brake horizontal movement immediately
+						MoveComp->StopMovementImmediately();
+
+						// Calculate exact upward velocity to clear the stone's full thickness + 15 cm margin
+						const float StoneThickness = EquippedArtefact->GetHalfThickness() * 2.0f;
+						const float TargetHopHeight = StoneThickness + 15.0f;
+						const float EffectiveGravity = FMath::Abs(GetWorld()->GetGravityZ()) * MoveComp->GravityScale;
+						const float RequiredJumpZ = FMath::Sqrt(2.0f * EffectiveGravity * TargetHopHeight);
+
+						CharOwner->LaunchCharacter(FVector(0.0f, 0.0f, RequiredJumpZ), true, true);
+					}
+				}
+			}
+		}
 	}
 
 	if (EquippedArtefact)
@@ -437,6 +493,7 @@ void UArtefactManipulator::ResetCurrentPosition()
 	PreviousPosition = EArtefactPosition::Forward;
 	bIsGonnaPutDownArtefact = false;
 	bHasNeutralizedInput = true;
+	bCanMoveArtefactDown = true;
 
 	// Snap local offset directly to SlotForward so it doesn't fly across the room on initial pickup.
 	SnapVisualOffsetToSlot(EArtefactPosition::Forward);
